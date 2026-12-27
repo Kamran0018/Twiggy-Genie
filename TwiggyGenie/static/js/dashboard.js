@@ -792,6 +792,13 @@
     document.getElementById('refresh-cart-btn').addEventListener('click', loadCart);
     document.getElementById('sidebar-toggle').addEventListener('click', () => toggleDrawer(sidebarEl));
     document.getElementById('cart-toggle').addEventListener('click', () => toggleDrawer(cartEl));
+    const sidebarCloseBtn = document.getElementById('sidebar-close');
+    const cartCloseBtn = document.getElementById('cart-close');
+    if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', closeDrawers);
+    if (cartCloseBtn) cartCloseBtn.addEventListener('click', closeDrawers);
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeDrawers();
+    });
     if (backdropEl) backdropEl.addEventListener('click', closeDrawers);
 
     bindPromptChips(document);

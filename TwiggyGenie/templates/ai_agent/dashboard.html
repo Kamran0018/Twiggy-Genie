@@ -4,7 +4,7 @@
 {% block title %}Genie Chat - Twiggy Genie{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=2">
 
 <div class="chat-backdrop hidden" id="chat-backdrop"></div>
 
@@ -12,13 +12,16 @@
     <!-- Left Sidebar -->
     <aside class="chat-sidebar" id="chat-sidebar" aria-label="Conversations">
         <div class="sidebar-top">
-            <div class="sidebar-brand">
-                <span class="genie-mark" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/>
-                    </svg>
-                </span>
-                <span>Genie Studio</span>
+            <div class="sidebar-brand-row">
+                <div class="sidebar-brand">
+                    <span class="genie-mark" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/>
+                        </svg>
+                    </span>
+                    <span>Genie Studio</span>
+                </div>
+                <button type="button" id="sidebar-close" class="icon-btn icon-btn-ghost mobile-only" aria-label="Close history">✕</button>
             </div>
             <button type="button" id="new-chat-btn" class="new-chat-btn">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -91,7 +94,7 @@
                         <path d="M19 6l-1 14H6L5 6"/>
                         <path d="M10 11v6M14 11v6"/>
                     </svg>
-                    <span>Clear Chat</span>
+                    <span class="clear-label">Clear Chat</span>
                 </button>
                 <button type="button" id="cart-toggle" class="cart-toggle-btn mobile-only" aria-label="Open cart">
                     <span>Cart</span>
@@ -186,12 +189,15 @@
                 <h3>Live Cart</h3>
                 <span class="count-pill count-pill-brand" id="cart-panel-count">0</span>
             </div>
-            <button type="button" id="refresh-cart-btn" class="icon-btn icon-btn-ghost" title="Refresh cart" aria-label="Refresh cart">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="23 4 23 10 17 10"/>
-                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-                </svg>
-            </button>
+            <div class="cart-header-actions">
+                <button type="button" id="refresh-cart-btn" class="icon-btn icon-btn-ghost" title="Refresh cart" aria-label="Refresh cart">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="23 4 23 10 17 10"/>
+                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                    </svg>
+                </button>
+                <button type="button" id="cart-close" class="icon-btn icon-btn-ghost mobile-only" aria-label="Close cart">✕</button>
+            </div>
         </div>
         <div id="cart-panel-body" class="cart-panel-body">
             <p class="sidebar-empty">Loading cart...</p>
@@ -200,5 +206,5 @@
     </aside>
 </div>
 
-<script src="{% static 'js/dashboard.js' %}"></script>
+<script src="{% static 'js/dashboard.js' %}?v=2"></script>
 {% endblock %}

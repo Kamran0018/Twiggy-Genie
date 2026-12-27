@@ -14,6 +14,30 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Mobile navbar hamburger drawer
+    const navToggle = document.getElementById('nav-toggle');
+    const navMenu = document.getElementById('nav-menu');
+    if (navToggle && navMenu) {
+        const closeNav = () => {
+            navMenu.classList.remove('open');
+            navToggle.setAttribute('aria-expanded', 'false');
+        };
+        navToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = navMenu.classList.toggle('open');
+            navToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+        navMenu.querySelectorAll('a').forEach((link) => {
+            link.addEventListener('click', closeNav);
+        });
+        document.addEventListener('click', (e) => {
+            if (!navMenu.contains(e.target) && !navToggle.contains(e.target)) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeNav();
+        });
+    }
+
     // Auto-dismiss alerts after 5 seconds
     document.querySelectorAll('.alert-dismissible').forEach((el) => {
         setTimeout(() => {

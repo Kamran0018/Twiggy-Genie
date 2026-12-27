@@ -334,12 +334,20 @@ class Module11And12Tests(TransactionTestCase):
         self.assertEqual(call_kwargs['file'][0], 'voice.webm')
         self.assertEqual(call_kwargs['model'], 'whisper-large-v3-turbo')
 
-        # Rendered pages serve cache-busted v=3 assets and voice triggers
+        # Rendered pages serve cache-busted v=4 assets, mobile view markers, and voice triggers
         wc = Client()
         wc.force_login(self.user)
         for route in ('/', '/restaurants/', '/chat/'):
             page = wc.get(route)
             self.assertEqual(page.status_code, 200, route)
-            self.assertIn(b'css/style.css?v=3', page.content, route)
-            self.assertIn(b'js/app.js?v=3', page.content, route)
+            self.assertIn(b'css/style.css?v=4', page.content, route)
+            self.assertIn(b'js/app.js?v=4', page.content, route)
+            self.assertIn(b'viewport-fit=cover', page.content, route)
+            self.assertIn(b'id="nav-toggle"', page.content, route)
+            self.assertIn(b'mobile-bottom-nav', page.content, route)
             self.assertIn(b'data-voice-target', page.content, route)
+        chat_page = wc.get('/chat/')
+        self.assertIn(b'dashboard.css?v=2', chat_page.content)
+        self.assertIn(b'dashboard.js?v=2', chat_page.content)
+        self.assertIn(b'id="sidebar-close"', chat_page.content)
+        self.assertIn(b'id="cart-close"', chat_page.content)

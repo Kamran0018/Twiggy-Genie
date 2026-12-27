@@ -3,18 +3,18 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{% block title %}Twiggy Genie{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=4">
 </head>
 <body>
     <header class="navbar">
         <div class="nav-inner">
             <a href="{% url 'home' %}" class="brand">🍽️ Twiggy Genie</a>
-            <nav class="nav-links">
+            <nav id="nav-menu" class="nav-links" aria-label="Primary navigation">
                 <a href="{% url 'home' %}">Home</a>
                 <a href="{% url 'restaurant_list' %}">Restaurants</a>
                 {% if user.is_authenticated %}
@@ -30,8 +30,15 @@
                     <a href="{% url 'login' %}">Login</a>
                     <a href="{% url 'signup' %}" class="btn-primary-sm">Sign Up</a>
                 {% endif %}
-                <button type="button" id="theme-toggle" class="theme-btn" title="Toggle Dark/Light Theme">🌙</button>
             </nav>
+            <div class="nav-actions-right">
+                <button type="button" id="theme-toggle" class="theme-btn" title="Toggle Dark/Light Theme" aria-label="Toggle Dark/Light Theme">🌙</button>
+                <button type="button" id="nav-toggle" class="nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="nav-menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                        <path d="M4 6h16M4 12h16M4 18h16"/>
+                    </svg>
+                </button>
+            </div>
         </div>
     </header>
 
@@ -51,6 +58,35 @@
         Twiggy Genie · AI-powered food ordering with deterministic diet, allergen & budget safety.
     </footer>
 
-    <script src="{% static 'js/app.js' %}?v=3"></script>
+    {% with active_url=request.resolver_match.url_name %}
+    <nav class="mobile-bottom-nav" aria-label="Quick navigation">
+        <a href="{% url 'home' %}" class="{% if active_url == 'home' %}active{% endif %}">
+            <span class="bnav-icon">🏠</span><span>Home</span>
+        </a>
+        <a href="{% url 'restaurant_list' %}" class="{% if active_url == 'restaurant_list' or active_url == 'restaurant_menu' %}active{% endif %}">
+            <span class="bnav-icon">🍽️</span><span>Food</span>
+        </a>
+        {% if user.is_authenticated %}
+            <a href="{% url 'chat_dashboard' %}" class="{% if active_url == 'chat_dashboard' %}active{% endif %}">
+                <span class="bnav-icon">✨</span><span>Genie</span>
+            </a>
+            <a href="{% url 'cart_page' %}" class="{% if active_url == 'cart_page' or active_url == 'checkout' %}active{% endif %}">
+                <span class="bnav-icon">🛒{% if cart_item_count %}<b class="bnav-badge">{{ cart_item_count }}</b>{% endif %}</span><span>Cart</span>
+            </a>
+            <a href="{% url 'order_list' %}" class="{% if active_url == 'order_list' or active_url == 'order_detail' %}active{% endif %}">
+                <span class="bnav-icon">📦</span><span>Orders</span>
+            </a>
+        {% else %}
+            <a href="{% url 'login' %}" class="{% if active_url == 'login' %}active{% endif %}">
+                <span class="bnav-icon">🔑</span><span>Login</span>
+            </a>
+            <a href="{% url 'signup' %}" class="{% if active_url == 'signup' %}active{% endif %}">
+                <span class="bnav-icon">🚀</span><span>Sign Up</span>
+            </a>
+        {% endif %}
+    </nav>
+    {% endwith %}
+
+    <script src="{% static 'js/app.js' %}?v=4"></script>
 </body>
 </html>
