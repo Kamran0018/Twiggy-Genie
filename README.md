@@ -223,6 +223,7 @@ TwiggyGenie/
 ├── requirements.txt                # Clean cross-platform SQLite + Django + MCP + LangGraph pins
 └── README.md
 ```
+<<<<<<< HEAD
 
 ---
 
@@ -418,3 +419,5 @@ Follow the complete 16-step guide in [docs/DEPLOYMENT_PYTHONANYWHERE.md](docs/DE
 - Automated tests mock Groq so no live API key is needed; live LLM turns depend on Groq availability.
 
 See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the complete list.
+=======
+>>>>>>> 723e9855f124ea5217671ba3c8e459ce331d9034
