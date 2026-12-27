@@ -135,7 +135,7 @@ CACHES = {
 
 
 # Password validation
-AUTH_PASSWORD_VALIDATORS = ['*']
+AUTH_PASSWORD_VALIDATORS = []
 
 
 # Internationalization
