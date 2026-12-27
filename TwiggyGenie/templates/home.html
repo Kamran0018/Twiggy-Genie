@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% load food_media %}
+
+{% block title %}Twiggy Genie — AI Food Ordering{% endblock %}
+
+{% block content %}
+<section class="hero-banner">
+    <div class="hero-content">
+        <h1>Welcome to Twiggy Genie</h1>
+        <p>Delicious meals tailored to your diet, allergies, budget, and delivery time — powered by smart AI guardrails.</p>
+        <form method="get" action="{% url 'restaurant_list' %}" class="hero-search">
+            <input type="text" name="q" placeholder="Search biryani, paneer, dosa, Chinese...">
+            <button type="submit" class="btn-primary">Explore Food</button>
+        </form>
+    </div>
+</section>
+
+<h2 class="section-title">Browse by Cuisine</h2>
+<section class="cuisine-grid">
+    <a href="{% url 'restaurant_list' %}?cuisine=Biryani" class="cuisine-chip">
+        <img src="{{ 'Biryani'|cuisine_image }}" alt="Biryani"><span>Biryani</span>
+    </a>
+    <a href="{% url 'restaurant_list' %}?cuisine=North Indian" class="cuisine-chip">
+        <img src="{{ 'North Indian'|cuisine_image }}" alt="North Indian"><span>North Indian</span>
+    </a>
+    <a href="{% url 'restaurant_list' %}?cuisine=South Indian" class="cuisine-chip">
+        <img src="{{ 'South Indian'|cuisine_image }}" alt="South Indian"><span>South Indian</span>
+    </a>
+    <a href="{% url 'restaurant_list' %}?cuisine=Chinese" class="cuisine-chip">
+        <img src="{{ 'Chinese'|cuisine_image }}" alt="Chinese"><span>Chinese</span>
+    </a>
+    <a href="{% url 'restaurant_list' %}?cuisine=Street Food" class="cuisine-chip">
+        <img src="{{ 'Street Food'|cuisine_image }}" alt="Street Food"><span>Street Food</span>
+    </a>
+    <a href="{% url 'restaurant_list' %}?cuisine=Healthy" class="cuisine-chip">
+        <img src="{{ 'Healthy'|cuisine_image }}" alt="Healthy"><span>Healthy</span>
+    </a>
+    <a href="{% url 'restaurant_list' %}?cuisine=Seafood" class="cuisine-chip">
+        <img src="{{ 'Seafood'|cuisine_image }}" alt="Seafood"><span>Seafood</span>
+    </a>
+    <a href="{% url 'restaurant_list' %}?cuisine=Desserts" class="cuisine-chip">
+        <img src="{{ 'Desserts'|cuisine_image }}" alt="Desserts"><span>Desserts</span>
+    </a>
+</section>
+
+<section class="feature-grid">
+    <div class="feature-card">
+        <h3>🥗 Diet & Allergen Safe</h3>
+        <p>Deterministic backend filtering enforces Veg, Jain, Eggetarian, and strict allergen exclusions on every dish.</p>
+    </div>
+    <div class="feature-card">
+        <h3>💰 Smart Order Budgets</h3>
+        <p>Set a default profile budget and override it per order anytime without modifying your saved profile.</p>
+    </div>
+    <div class="feature-card">
+        <h3>⚡ Live ETA & Tracking</h3>
+        <p>Haversine-based delivery ETAs and step-by-step order lifecycle tracking with safe cancellation.</p>
+    </div>
+    <div class="feature-card">
+        <h3>🛡️ Explicit Confirmation</h3>
+        <p>Every order requires preview and explicit confirmation, with extra verification above ₹2,000.</p>
+    </div>
+</section>
+{% endblock %}

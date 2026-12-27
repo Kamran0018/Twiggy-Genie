@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% load food_media %}
+
+{% block title %}{{ restaurant.name }} Menu - Twiggy Genie{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="menu-banner">
+        <img src="{{ restaurant.cuisine|cuisine_image }}" alt="{{ restaurant.name }}">
+        <div class="menu-banner-overlay">
+            <div>
+                {% if restaurant.is_open %}
+                    <span class="badge badge-open">Open</span>
+                {% else %}
+                    <span class="badge badge-closed">Closed — Not accepting orders</span>
+                {% endif %}
+                <h1>{{ restaurant.name }}</h1>
+                <p>{{ restaurant.cuisine }} · {{ restaurant.city }} · ★ {{ restaurant.rating }} · 🕒 {{ restaurant.open_hours }}</p>
+            </div>
+        </div>
+    </div>
+
+    {% if error_message %}
+        <div class="alert alert-error">{{ error_message }}</div>
+    {% endif %}
+
+    {% if not personalized %}
+        <div class="alert alert-info">Public menu preview. Log in to enforce your diet, allergen, and budget profile and see delivery ETAs.</div>
+    {% endif %}
+
+    <div class="dish-list">
+        {% for dish in dishes %}
+            <div class="dish-row">
+                <div class="dish-left">
+                    <img class="dish-thumb" src="{{ dish.name|dish_image:restaurant.cuisine }}" alt="{{ dish.name }}" loading="lazy" data-fallback="https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80">
+                    <div>
+                        <h3>
+                            <span class="veg-dot {{ dish.veg_type }}" title="{{ dish.veg_type }}"></span>
+                            {{ dish.name }}
+                        </h3>
+                        <p class="meta">
+                            <span class="badge badge-outline">{{ dish.veg_type|title }}</span>
+                            {% if dish.jain_friendly %}<span class="badge">Jain</span>{% endif %}
+                            {{ dish.spice_level|spice_flames }} · ⏱ {{ dish.prep_minutes }} min
+                            {% if dish.eta_minutes %}· 🛵 ~{{ dish.eta_minutes }} min{% endif %}
+                            · ★ {{ dish.rating }}
+                        </p>
+                        <p class="meta">
+                            Allergens: {% if dish.allergens %}{{ dish.allergens|join:", " }}{% else %}None listed{% endif %}
+                        </p>
+                    </div>
+                </div>
+                <div class="dish-price">
+                    <div>₹{{ dish.price }}</div>
+                    {% if user.is_authenticated and restaurant.is_open %}
+                        <form method="post" action="{% url 'cart_add' dish.id %}" style="margin-top: 0.45rem; display: flex; gap: 0.4rem; align-items: center;">
+                            {% csrf_token %}
+                            <div class="qty-stepper">
+                                <button type="button" class="qty-dec">-</button>
+                                <input type="number" name="quantity" value="1" min="1" max="50">
+                                <button type="button" class="qty-inc">+</button>
+                            </div>
+                            <button type="submit" class="btn-primary-sm">Add</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        {% empty %}
+            <p>No eligible dishes available.</p>
+        {% endfor %}
+    </div>
+
+    <p class="form-footer"><a href="{% url 'restaurant_list' %}">← Back to Restaurants</a></p>
+</section>
+{% endblock %}

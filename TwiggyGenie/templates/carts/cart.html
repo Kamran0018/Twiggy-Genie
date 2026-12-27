@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% load food_media %}
+
+{% block title %}My Cart - Twiggy Genie{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h1>My Cart</h1>
+            {% if cart.restaurant_name %}
+                <p class="subtitle">From <strong>{{ cart.restaurant_name }}</strong></p>
+            {% else %}
+                <p class="subtitle">Your active shopping cart.</p>
+            {% endif %}
+        </div>
+        {% if cart.items %}
+            <form method="post" action="{% url 'cart_clear' %}" onsubmit="return confirm('Are you sure you want to clear your entire cart?');">
+                {% csrf_token %}
+                <button type="submit" class="btn-secondary">Clear Cart</button>
+            </form>
+        {% endif %}
+    </div>
+
+    {% for v in cart.violations %}
+        <div class="alert alert-error">{{ v }}</div>
+    {% endfor %}
+    {% for w in cart.warnings %}
+        <div class="alert alert-info">{{ w }}</div>
+    {% endfor %}
+
+    {% if cart.items %}
+        <div class="dish-list">
+            {% for item in cart.items %}
+                <div class="dish-row">
+                    <div class="dish-left">
+                        <img class="dish-thumb" src="{{ item.name|dish_image }}" alt="{{ item.name }}" loading="lazy">
+                        <div>
+                            <h3>
+                                <span class="veg-dot {{ item.veg_type }}"></span>
+                                {{ item.name }}
+                            </h3>
+                            <p class="meta">
+                                Unit: ₹{{ item.unit_price }} · Line total: <strong>₹{{ item.line_total }}</strong>
+                                {% if not item.eligible %}
+                                    <span class="badge badge-closed">Unsafe</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                        <form method="post" action="{% url 'cart_update' item.dish_id %}" style="display: flex; gap: 0.35rem; align-items: center;">
+                            {% csrf_token %}
+                            <div class="qty-stepper">
+                                <button type="button" class="qty-dec">-</button>
+                                <input type="number" name="quantity" value="{{ item.quantity }}" min="0" max="50">
+                                <button type="button" class="qty-inc">+</button>
+                            </div>
+                            <button type="submit" class="btn-secondary">Update</button>
+                        </form>
+                        <form method="post" action="{% url 'cart_remove' item.dish_id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-secondary">Remove</button>
+                        </form>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <dl class="profile-grid" style="margin-top: 1.5rem;">
+            <div><dt>Subtotal</dt><dd>₹{{ cart.subtotal }}</dd></div>
+            <div><dt>Fees (demo)</dt><dd>₹{{ cart.fees }}</dd></div>
+            <div><dt>Total</dt><dd><strong>₹{{ cart.total }}</strong></dd></div>
+            <div><dt>Estimated Delivery</dt><dd>{% if cart.eta_minutes %}🛵 ~{{ cart.eta_minutes }} min (simulated){% else %}-{% endif %}</dd></div>
+        </dl>
+        <div style="margin-top: 1.25rem;">
+            <a href="{% url 'checkout' %}" class="btn-primary">Proceed to Checkout →</a>
+        </div>
+    {% else %}
+        <p>Your cart is empty.</p>
+        <p style="margin-top: 1rem;"><a href="{% url 'restaurant_list' %}" class="btn-primary">Browse Restaurants</a></p>
+    {% endif %}
+
+    <hr style="margin: 1.75rem 0; border: none; border-top: 1px solid #ffedd5;">
+    <section>
+        <h2 style="font-size: 1.2rem; color: #ea580c; margin-bottom: 0.75rem;">Order Budget</h2>
+        <dl class="profile-grid" style="margin-bottom: 1rem;">
+            <div><dt>Profile Default Budget</dt><dd>₹{{ cart.profile_budget }}</dd></div>
+            <div><dt>Current Order Budget</dt><dd>{% if cart.order_budget is not None %}₹{{ cart.order_budget }}{% else %}Using profile default{% endif %}</dd></div>
+            <div><dt>Effective Budget</dt><dd><strong>₹{{ cart.effective_budget }}</strong></dd></div>
+            <div><dt>Remaining Budget</dt><dd>₹{{ cart.budget_remaining }}</dd></div>
+        </dl>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+            <form method="post" action="{% url 'cart_budget' %}" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                {% csrf_token %}
+                <input type="number" step="0.01" min="0.01" name="order_budget" value="{{ cart.order_budget|default:'' }}" placeholder="Set order budget (₹)" style="padding: 0.5rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 8px; width: 190px;">
+                <button type="submit" class="btn-primary-sm">Save Order Budget</button>
+            </form>
+            {% if cart.order_budget is not None %}
+                <form method="post" action="{% url 'cart_budget' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset">
+                    <button type="submit" class="btn-secondary">Reset to Default</button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
+</section>
+{% endblock %}

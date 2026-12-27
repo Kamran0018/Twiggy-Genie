@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+
+{% block title %}Checkout Preview - Twiggy Genie{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Order Preview</h1>
+    {% if error_message %}
+        <div class="alert alert-error">{{ error_message }}</div>
+        <a href="{% url 'cart_page' %}" class="btn-secondary">Back to Cart</a>
+    {% elif preview %}
+        <p class="subtitle">{{ preview.summary }}</p>
+        <div class="dish-list" style="margin-bottom: 1.25rem;">
+            {% for item in preview.cart.items %}
+                <div class="dish-row">
+                    <div>
+                        <h3>{{ item.name }} × {{ item.quantity }}</h3>
+                        <p class="meta">Unit: ₹{{ item.unit_price }}</p>
+                    </div>
+                    <div class="dish-price">₹{{ item.line_total }}</div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <dl class="profile-grid" style="margin-bottom: 1.25rem;">
+            <div><dt>Total</dt><dd><strong>₹{{ preview.cart.total }}</strong></dd></div>
+            <div><dt>Effective Budget</dt><dd>₹{{ preview.cart.effective_budget }}</dd></div>
+            <div><dt>Delivery City</dt><dd>{{ preview.delivery_city }}{% if preview.location_is_estimated %} (estimated){% endif %}</dd></div>
+            <div><dt>Estimated Delivery</dt><dd>~{{ preview.cart.eta_minutes }} min</dd></div>
+            <div><dt>Confirmation Expires</dt><dd>{{ preview.expires_at }}</dd></div>
+        </dl>
+
+        {% if preview.requires_high_value_confirmation %}
+            <div class="alert alert-info">
+                This order exceeds ₹2,000. Please confirm the high-value amount first, then place the order on the next step.
+            </div>
+            <form method="post" action="{% url 'checkout_high_value' %}">
+                {% csrf_token %}
+                <input type="hidden" name="high_value_confirmation_id" value="{{ preview.high_value_confirmation_id }}">
+                <button type="submit" class="btn-primary">Acknowledge High-Value Amount (₹{{ preview.cart.total }})</button>
+            </form>
+        {% else %}
+            <form method="post" action="{% url 'checkout_place' %}" onsubmit="this.querySelector('button').disabled=true;">
+                {% csrf_token %}
+                <input type="hidden" name="confirmation_id" value="{{ preview.confirmation_id }}">
+                <button type="submit" class="btn-primary">Confirm & Place Order (₹{{ preview.cart.total }})</button>
+            </form>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

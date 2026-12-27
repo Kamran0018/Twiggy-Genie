@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% load food_media %}
+
+{% block title %}Restaurants - Twiggy Genie{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h1>Restaurants</h1>
+            <p class="subtitle">
+                {% if personalized %}
+                    Showing open restaurants filtered by your diet, allergen, and budget profile.
+                {% else %}
+                    Public browsing view. Log in for personalized diet, allergen, budget, and ETA filtering.
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    {% if error_message %}
+        <div class="alert alert-error">{{ error_message }}</div>
+    {% endif %}
+
+    <form method="get" class="filter-bar">
+        <input type="text" name="q" value="{{ query }}" placeholder="Dish or restaurant...">
+        <input type="text" name="cuisine" value="{{ cuisine }}" placeholder="Cuisine (e.g. Biryani)">
+        <select name="city">
+            <option value="">All Cities</option>
+            {% for c in cities %}
+                <option value="{{ c }}" {% if c == selected_city %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+        </select>
+        <select name="diet">
+            <option value="">Any Diet</option>
+            {% for value, label in diets %}
+                <option value="{{ value }}" {% if value == selected_diet %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <input type="number" step="0.01" name="max_price" value="{{ max_price }}" placeholder="Max price (₹)">
+        <input type="number" min="0" max="5" name="min_spice" value="{{ min_spice }}" placeholder="Min spice (0-5)">
+        <input type="number" step="0.1" min="0" max="5" name="min_rating" value="{{ min_rating }}" placeholder="Min rating">
+        <input type="number" min="1" name="max_eta" value="{{ max_eta }}" placeholder="Max ETA (min)">
+        <button type="submit" class="btn-primary">Apply Filters</button>
+    </form>
+
+    <div class="restaurant-grid">
+        {% for restaurant in page_obj %}
+            <article class="restaurant-card">
+                <div class="card-media">
+                    <img src="{{ restaurant.cuisine|cuisine_image }}" alt="{{ restaurant.name }}" loading="lazy" data-fallback="https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80">
+                    {% if restaurant.is_open %}
+                        <span class="badge badge-open status-pill">Open</span>
+                    {% else %}
+                        <span class="badge badge-closed status-pill">Closed</span>
+                    {% endif %}
+                    <span class="rating-pill">★ {{ restaurant.rating }}</span>
+                </div>
+                <div class="card-body">
+                    <h2>{{ restaurant.name }}</h2>
+                    <p class="meta">{{ restaurant.cuisine }} · {{ restaurant.city }}</p>
+                    {% if personalized %}
+                        <p class="meta">📍 {{ restaurant.distance_km }} km · {{ restaurant.matched_dishes|length }} eligible dish(es)</p>
+                    {% else %}
+                        <p class="meta">🕒 {{ restaurant.open_hours }}</p>
+                    {% endif %}
+                    <a href="{% url 'restaurant_menu' restaurant.id %}" class="btn-secondary">View Menu →</a>
+                </div>
+            </article>
+        {% empty %}
+            <p>No restaurants matched your search.</p>
+        {% endfor %}
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <div class="pagination">
+            {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}&city={{ selected_city }}&cuisine={{ cuisine }}" class="btn-secondary">← Previous</a>
+            {% endif %}
+            <span class="page-info">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}&q={{ query }}&city={{ selected_city }}&cuisine={{ cuisine }}" class="btn-secondary">Next →</a>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

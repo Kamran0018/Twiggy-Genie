@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% load food_media %}
+{% load static %}
+
+{% block title %}Order {{ order.order_reference }} - Twiggy Genie{% endblock %}
+
+{% block content %}
+<section
+    class="card"
+    id="live-order-tracker"
+    data-order-id="{{ order.order_id }}"
+    data-status="{{ order.status }}"
+    data-eta-minutes="{{ order.eta_minutes }}"
+    data-created-at="{{ order.created_at }}"
+>
+    <div class="card-header">
+        <div>
+            <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                <h1 style="margin:0;">{{ order.order_reference }}</h1>
+                <span class="live-pill live-reconnecting" id="live-conn-badge">Connecting...</span>
+            </div>
+            <p class="subtitle" style="margin-bottom:0;">
+                {{ order.restaurant_name }} · {{ order.delivery_city }} · 🛵 ETA ~{{ order.eta_minutes }} min (simulated)
+            </p>
+        </div>
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <span class="eta-chip" id="eta-countdown">Calculating...</span>
+            <span id="order-status-badge" class="badge {% if order.status == 'DELIVERED' %}badge-open{% elif order.status == 'CANCELLED' %}badge-closed{% endif %}">{{ order.status }}</span>
+        </div>
+    </div>
+
+    {% if order.status != 'CANCELLED' %}
+        <div class="stepper-shell">
+            <div class="stepper-track">
+                <div class="stepper-progress" id="stepper-progress"></div>
+            </div>
+            <div class="status-stepper live-stepper">
+                <div class="step" data-step="PLACED"><span class="step-dot"></span><span>Placed</span></div>
+                <div class="step" data-step="ACCEPTED"><span class="step-dot"></span><span>Accepted</span></div>
+                <div class="step" data-step="PREPARING"><span class="step-dot"></span><span>Preparing</span></div>
+                <div class="step" data-step="OUT_FOR_DELIVERY"><span class="step-dot"></span><span>On the way</span></div>
+                <div class="step" data-step="DELIVERED"><span class="step-dot"></span><span>Delivered</span></div>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="dish-list" style="margin-bottom: 1.25rem;">
+        {% for item in order.items %}
+            <div class="dish-row">
+                <div class="dish-left">
+                    <img class="dish-thumb" src="{{ item.name|dish_image }}" alt="{{ item.name }}" loading="lazy">
+                    <div>
+                        <h3>{{ item.name }} × {{ item.quantity }}</h3>
+                        <p class="meta">Unit snapshot: ₹{{ item.unit_price }}</p>
+                    </div>
+                </div>
+                <div class="dish-price">₹{{ item.line_total }}</div>
+            </div>
+        {% endfor %}
+    </div>
+
+    <dl class="profile-grid" style="margin-bottom: 1.25rem;">
+        <div><dt>Total</dt><dd><strong>₹{{ order.total }}</strong></dd></div>
+        <div><dt>Effective Budget Snapshot</dt><dd>₹{{ order.effective_budget }}</dd></div>
+        <div><dt>Delivery Address</dt><dd>{{ order.delivery_address|default:"Estimated city center" }}</dd></div>
+    </dl>
+
+    <h2 style="font-size: 1.15rem; color: var(--brand-dark); margin-bottom: 0.5rem;">Status Timeline</h2>
+    <ul id="status-timeline" class="timeline-list">
+        {% for ev in order.status_history %}
+            <li class="timeline-item"><strong>{{ ev.status }}</strong> — {{ ev.message }} <small class="meta">({{ ev.at }})</small></li>
+        {% endfor %}
+    </ul>
+
+    <form id="cancel-order-form" method="post" action="{% url 'order_cancel' order.order_id %}" class="{% if not order.can_cancel %}hidden{% endif %}" onsubmit="return confirm('Cancel this order?');">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary">Cancel Order</button>
+    </form>
+    <p class="form-footer"><a href="{% url 'order_list' %}">← Back to My Orders</a></p>
+</section>
+
+<script src="{% static 'js/order_tracking.js' %}"></script>
+{% endblock %}

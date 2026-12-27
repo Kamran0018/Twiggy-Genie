@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}My Orders - Twiggy Genie{% endblock %}
+
+{% block content %}
+<section class="card" id="live-orders-list">
+    <div class="card-header">
+        <div>
+            <h1 style="margin:0;">My Orders</h1>
+            <p class="subtitle" style="margin-bottom:0;">Track your current and past orders live.</p>
+        </div>
+        <span class="live-pill live-reconnecting" id="orders-live-badge">Connecting...</span>
+    </div>
+    <div class="dish-list">
+        {% for order in orders %}
+            <div class="dish-row" data-order-row="{{ order.order_id }}">
+                <div>
+                    <h3>{{ order.order_reference }} — {{ order.restaurant_name }}</h3>
+                    <p class="meta">
+                        <span data-order-status class="badge {% if order.status == 'DELIVERED' %}badge-open{% elif order.status == 'CANCELLED' %}badge-closed{% endif %}">{{ order.status }}</span>
+                        ₹{{ order.total }} · {{ order.items|length }} item(s) · {{ order.delivery_city }}
+                    </p>
+                </div>
+                <a href="{% url 'order_detail' order.order_id %}" class="btn-secondary">View / Track</a>
+            </div>
+        {% empty %}
+            <p>You haven't placed any orders yet.</p>
+        {% endfor %}
+    </div>
+</section>
+<script src="{% static 'js/order_tracking.js' %}"></script>
+{% endblock %}

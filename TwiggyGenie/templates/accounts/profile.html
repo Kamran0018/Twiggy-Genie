@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+
+{% block title %}My Profile - Twiggy Genie{% endblock %}
+
+{% block content %}
+<section class="card profile-card">
+    <div class="card-header">
+        <div>
+            <h1>{{ user.username }}</h1>
+            <p class="subtitle">{{ user.email }}</p>
+        </div>
+        <a href="{% url 'profile_edit' %}" class="btn-primary">Edit Profile</a>
+    </div>
+
+    <dl class="profile-grid">
+        <div>
+            <dt>Diet Preference</dt>
+            <dd><span class="badge">{{ profile.get_diet_display }}</span></dd>
+        </div>
+        <div>
+            <dt>City</dt>
+            <dd>{{ profile.city }}</dd>
+        </div>
+        <div>
+            <dt>Default Budget</dt>
+            <dd>₹{{ profile.default_budget }}</dd>
+        </div>
+        <div>
+            <dt>Phone Number</dt>
+            <dd>{{ profile.phone_number|default:"Not set" }}</dd>
+        </div>
+        <div class="full-width">
+            <dt>Delivery Address</dt>
+            <dd>{{ profile.address|default:"Not set" }}</dd>
+        </div>
+        <div class="full-width">
+            <dt>Allergens to Avoid</dt>
+            <dd>
+                {% if profile.allergens %}
+                    {% for allergen in profile.allergens %}
+                        <span class="badge badge-outline">{{ allergen }}</span>
+                    {% endfor %}
+                {% else %}
+                    None listed
+                {% endif %}
+            </dd>
+        </div>
+    </dl>
+</section>
+{% endblock %}
