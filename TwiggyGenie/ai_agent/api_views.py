@@ -1,4 +1,5 @@
 import logging
+import os
 from django.http import StreamingHttpResponse
 from rest_framework import permissions, status
 from rest_framework.authentication import SessionAuthentication
@@ -161,3 +162,68 @@ class ConversationClearAPIView(APIView):
         except AgentError as exc:
             return Response(exc.to_dict(), status=exc.http_status)
         return Response(data, status=status.HTTP_200_OK)
+
+
+_MAX_AUDIO_BYTES = 5 * 1024 * 1024  # 5 MB
+_ALLOWED_AUDIO_EXTS = {'.webm', '.ogg', '.wav', '.mp3', '.m4a', '.mp4', '.oga'}
+
+
+class AudioTranscribeAPIView(APIView):
+    """POST /api/agent/transcribe — authenticated Groq Whisper fallback for voice search."""
+
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'agent_chat'
+
+    def post(self, request):
+        audio = request.FILES.get('audio')
+        if audio is None:
+            return Response(
+                {'code': 'INVALID_INPUT', 'message': 'No audio file uploaded.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if audio.size == 0:
+            return Response(
+                {'code': 'INVALID_INPUT', 'message': 'Audio clip is empty.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if audio.size > _MAX_AUDIO_BYTES:
+            return Response(
+                {'code': 'INVALID_INPUT', 'message': 'Audio clip exceeds 5 MB limit.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        filename = os.path.basename(audio.name or 'voice.webm')
+        ext = os.path.splitext(filename)[1].lower() or '.webm'
+        if ext not in _ALLOWED_AUDIO_EXTS:
+            return Response(
+                {'code': 'INVALID_INPUT', 'message': 'Unsupported audio format.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        api_key = os.getenv('GROQ_API_KEY', '').strip()
+        if not api_key:
+            return Response(
+                {'code': 'GROQ_NOT_CONFIGURED', 'message': 'Voice transcription service is not configured.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        model = os.getenv('GROQ_WHISPER_MODEL', 'whisper-large-v3-turbo').strip() or 'whisper-large-v3-turbo'
+        try:
+            import groq
+
+            client = groq.Groq(api_key=api_key, timeout=25.0)
+            audio_bytes = audio.read()
+            result = client.audio.transcriptions.create(
+                file=(filename, audio_bytes),
+                model=model,
+                response_format='json',
+            )
+            text = (getattr(result, 'text', '') or '').strip()
+            return Response({'text': text}, status=status.HTTP_200_OK)
+        except Exception:
+            logger.exception('voice_transcribe_failed user_id=%s', request.user.id)
+            return Response(
+                {'code': 'TRANSCRIBE_FAILED', 'message': 'Could not transcribe audio right now. Please try typing.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )

@@ -26,7 +26,7 @@ _RECOMMEND_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _SPECIAL_RECOMMEND_PATTERN = re.compile(
-    r'(order\s+something\s+special|something\s+special\s+for\s+me|kuch\s+special|surprise\s+me|chef.?s?\s+choice)',
+    r'(order\s+somethings?(?:\s+\w+)?\s+for\s+me|order\s+somethings?\s+special|somethings?\s+special\s+for\s+me|kuch\s+special|kuch\s+bhi\s+order|surprise\s+me|chef.?s?\s+choice)',
     re.IGNORECASE,
 )
 _ADD_ANY_FOOD_PATTERN = re.compile(
@@ -103,14 +103,16 @@ def _match_cuisine(text: str | None) -> str | None:
         return _CUISINE_MAP[norm]
     return None
 _FOOD_STOP_WORDS = {
-    'me', 'something', 'anything', 'any', 'food', 'dish', 'dishes', 'meal', 'item', 'items',
-    'special', 'restaurant', 'restaurants', 'places', 'place', 'options', 'menu', 'cart',
+    'me', 'something', 'somethings', 'anything', 'anythings', 'any', 'food', 'foods',
+    'dish', 'dishes', 'meal', 'meals', 'item', 'items', 'stuff', 'special', 'specials',
+    'restaurant', 'restaurants', 'places', 'place', 'options', 'menu', 'cart',
     'order', 'orders', 'my', 'last', 'veg', 'vegetarian', 'nonveg', 'non', 'jain', 'egg',
     'eggetarian', 'good', 'best', 'nice', 'budget', 'cheap', 'tasty', 'accha', 'kuch', 'koi',
     'it', 'this', 'that', 'one', 'two', 'both', 'more', 'please', 'for', 'the', 'a', 'an',
     'dikhao', 'batao', 'near', 'here', 'from', 'with', 'without', 'all', 'under', 'below',
     'within', 'cancel', 'track', 'place', 'clear', 'show', 'view', 'history', 'dinner',
     'lunch', 'breakfast', 'snack', 'snacks', 'else', 'different', 'another', 'other',
+    'surprise', 'random', 'anything', 'somethin',
 }
 
 
@@ -132,14 +134,23 @@ def _extract_requested_diet(message: str) -> str | None:
 def _clean_food_candidate(raw: str | None) -> str | None:
     if not raw:
         return None
-    tokens = [
-        t for t in re.findall(r'[a-z]+', raw.lower())
-        if t not in _FOOD_STOP_WORDS and len(t) >= 3
-    ]
-    if not tokens:
+    norm_tokens: list[str] = []
+    for raw_tok in re.findall(r'[a-z]+', raw.lower()):
+        if len(raw_tok) < 3 or raw_tok in _FOOD_STOP_WORDS:
+            continue
+        # Strip trailing plural 's' BEFORE re-checking stop words so "somethings" -> "something" is ignored.
+        tok = (
+            raw_tok[:-1]
+            if len(raw_tok) > 4
+            and raw_tok.endswith('s')
+            and raw_tok not in ('doss', 'lassi', 'momos', 'noodles', 'tacos', 'chips', 'fries', 'desserts')
+            else raw_tok
+        )
+        if tok in _FOOD_STOP_WORDS:
+            continue
+        norm_tokens.append(tok)
+    if not norm_tokens:
         return None
-    # Strip trailing plural 's' for common foods like burgers -> burger, pizzas -> pizza.
-    norm_tokens = [t[:-1] if len(t) > 4 and t.endswith('s') and t not in ('doss', 'lassi', 'momos', 'noodles', 'tacos', 'chips', 'fries', 'desserts') else t for t in tokens]
     return ' '.join(norm_tokens[:2])
 
 

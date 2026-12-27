@@ -6,6 +6,7 @@ from ai_agent.api_views import (
     AgentApproveAPIView,
     AgentChatAPIView,
     AgentChatStreamAPIView,
+    AudioTranscribeAPIView,
     ConversationClearAPIView,
     ConversationDetailAPIView,
     ConversationListAPIView,
@@ -66,6 +67,7 @@ urlpatterns = [
     path('api/orders/<str:order_id>/cancel', OrderCancelAPIView.as_view(), name='api_order_cancel'),
     # Module 08 & 11 AI agent APIs (no required trailing slash)
     path('api/agent/chat/stream', AgentChatStreamAPIView.as_view(), name='api_agent_chat_stream'),
+    path('api/agent/transcribe', AudioTranscribeAPIView.as_view(), name='api_agent_transcribe'),
     path('api/agent/chat', AgentChatAPIView.as_view(), name='api_agent_chat'),
     path('api/agent/approve', AgentApproveAPIView.as_view(), name='api_agent_approve'),
     path('api/agent/conversations', ConversationListAPIView.as_view(), name='api_agent_conversations'),

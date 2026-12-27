@@ -93,6 +93,31 @@ class RecommendationFlowIntegrationTests(TransactionTestCase):
     def test_sanitize_text_removes_nbsp_entities(self):
         self.assertEqual(sanitize_text('Hello&#xA0;World&nbsp;\u00a0!'), 'Hello World  !')
 
+    def test_order_somethings_typo_recommends_real_dish(self):
+        from ai_agent.nodes import _clean_food_candidate, _extract_requested_food
+
+        self.assertIsNone(_clean_food_candidate('somethings'))
+        self.assertIsNone(_extract_requested_food('order somethings for me'))
+
+        async def never_planner(msg, hist, tools):
+            raise AssertionError(f'Unexpected planner call for: {msg!r}')
+
+        t1 = process_chat_message(
+            self.user, 'order somethings for me',
+            tool_caller=self._real_mcp_caller, intent_planner=never_planner, discovered_tools=DISCOVERED,
+        )
+        self.assertEqual(t1['status'], 'clarification_needed')
+        self.assertEqual(t1['response'], 'What budget do you have in mind?')
+        self.assertIsNone(t1['last_context'].get('requested_food'))
+
+        t2 = process_chat_message(
+            self.user, '400', conversation_id=t1['conversation_id'],
+            tool_caller=self._real_mcp_caller, intent_planner=never_planner, discovered_tools=DISCOVERED,
+        )
+        self.assertEqual(t2['status'], 'awaiting_approval')
+        self.assertIn('I recommend', t2['response'])
+        self.assertNotIn('something', t2['response'].lower())
+
     def test_pending_budget_question_and_bare_selection_number(self):
         """Explicitly test ask_budget -> '400' and ensure '1' selects rec #1 instead of ₹1 budget."""
         import asyncio

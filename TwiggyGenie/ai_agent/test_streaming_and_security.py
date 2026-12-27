@@ -9,7 +9,10 @@ import tempfile
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from django.core.management import call_command
 from django.contrib.auth import get_user_model
@@ -261,3 +264,82 @@ class Module11And12Tests(TransactionTestCase):
             con.close()
             self.assertEqual(integrity, 'ok')
             self.assertEqual(rows, ['Masala Dosa'])
+
+    def test_voice_transcribe_endpoint_validation_and_mocked_groq(self):
+        # Unauthenticated rejected
+        anon = APIClient()
+        res_anon = anon.post(
+            '/api/agent/transcribe',
+            {'audio': SimpleUploadedFile('voice.webm', b'RIFFdata', content_type='audio/webm')},
+            format='multipart',
+        )
+        self.assertEqual(res_anon.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.token}')
+
+        # Missing audio file
+        res_missing = client.post('/api/agent/transcribe', {}, format='multipart')
+        self.assertEqual(res_missing.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Empty audio clip
+        res_empty = client.post(
+            '/api/agent/transcribe',
+            {'audio': SimpleUploadedFile('voice.webm', b'', content_type='audio/webm')},
+            format='multipart',
+        )
+        self.assertEqual(res_empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Unsupported extension
+        res_ext = client.post(
+            '/api/agent/transcribe',
+            {'audio': SimpleUploadedFile('notes.txt', b'hello', content_type='text/plain')},
+            format='multipart',
+        )
+        self.assertEqual(res_ext.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Oversized (> 5 MB)
+        res_big = client.post(
+            '/api/agent/transcribe',
+            {'audio': SimpleUploadedFile('big.webm', b'x' * (5 * 1024 * 1024 + 1), content_type='audio/webm')},
+            format='multipart',
+        )
+        self.assertEqual(res_big.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Missing GROQ_API_KEY -> 503
+        with patch.dict(os.environ, {'GROQ_API_KEY': ''}, clear=False):
+            res_nokey = client.post(
+                '/api/agent/transcribe',
+                {'audio': SimpleUploadedFile('voice.webm', b'audiodata', content_type='audio/webm')},
+                format='multipart',
+            )
+            self.assertEqual(res_nokey.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+            self.assertEqual(res_nokey.json()['code'], 'GROQ_NOT_CONFIGURED')
+
+        # Valid mocked Groq Whisper transcription -> 200 {"text": "..."}
+        mock_groq_cls = MagicMock()
+        mock_groq_cls.return_value.audio.transcriptions.create.return_value = SimpleNamespace(
+            text='  veg biryani under 400  '
+        )
+        with patch.dict(os.environ, {'GROQ_API_KEY': 'test-key-not-real'}, clear=False):
+            with patch('groq.Groq', mock_groq_cls):
+                res_ok = client.post(
+                    '/api/agent/transcribe',
+                    {'audio': SimpleUploadedFile('voice.webm', b'audiodata', content_type='audio/webm')},
+                    format='multipart',
+                )
+        self.assertEqual(res_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_ok.json(), {'text': 'veg biryani under 400'})
+        call_kwargs = mock_groq_cls.return_value.audio.transcriptions.create.call_args.kwargs
+        self.assertEqual(call_kwargs['file'][0], 'voice.webm')
+        self.assertEqual(call_kwargs['model'], 'whisper-large-v3-turbo')
+
+        # Rendered pages serve cache-busted v=3 assets and voice triggers
+        wc = Client()
+        wc.force_login(self.user)
+        for route in ('/', '/restaurants/', '/chat/'):
+            page = wc.get(route)
+            self.assertEqual(page.status_code, 200, route)
+            self.assertIn(b'css/style.css?v=3', page.content, route)
+            self.assertIn(b'js/app.js?v=3', page.content, route)
+            self.assertIn(b'data-voice-target', page.content, route)
