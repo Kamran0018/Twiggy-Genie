@@ -1,49 +1,108 @@
 # Twiggy Genie
 
-AI-powered food ordering platform built with Django, Django REST Framework, SimpleJWT, the official Python MCP SDK (`mcp==2.4.1`), LangGraph (`1.3.6`), Groq (`langchain-groq==1.2.1`), and SQLite (with PostgreSQL compatibility via `DATABASE_URL`).
+An AI-powered food ordering platform built with **Django**, **Django REST Framework**, **SimpleJWT**, **Official MCP Python SDK v2**, **LangGraph**, and **Groq**, backed by **SQLite** with deterministic dietary, allergen, budget, and confirmation safety guardrails.
 
-## Module Progress
+## Problem Statement
+LLM ordering assistants frequently hallucinate menu items, leak user data, weaken dietary/allergen restrictions, or place unintended orders. Twiggy Genie isolates all commerce mutations behind deterministic Python services and an authenticated official MCP server, requiring explicit user confirmation before any state mutation or order placement.
 
-- [x] **Module 01:** Basic Django project setup, `.env`, `.gitignore`, templates, static files, homepage, SQLite default
-- [x] **Module 02:** Custom `User` model, `UserProfile`, session auth pages, JWT API, mandatory `POST /api/eval/token` endpoint
-- [x] **Module 03:** `restaurants` app (`Restaurant` and `Dish` models), idempotent `import_dataset` command, Django Admin, restaurant list & menu pages
-- [x] **Module 04:** Shared `commerce/` service layer (diet/allergen policy, Haversine ETA, search & menu services), `GET /api/restaurants` & `GET /api/restaurants/<restaurant_id>/menu` APIs
-- [x] **Module 05:** `carts` app (`Cart` and `CartItem` models), deterministic safety guardrails, cart REST APIs, cart UI & Add to Cart buttons
-- [x] **Budget Enhancement:** Editable profile default budget + optional order-specific budget (`PATCH /api/cart/budget`)
-- [x] **Module 06:** `orders` app (`Order`, `OrderItem`, `OrderConfirmation`, `OrderStatusEvent`), two-stage high-value confirmation (`> ₹2,000`), lifecycle simulator (`simulate_orders`), cancellation, tracking, history, and UI
-- [x] **Module 07:** Official MCP Python SDK (`mcp 2.4.1` `MCPServer`) over Streamable HTTP at `http://127.0.0.1:8001/mcp` with JWT Bearer authentication and 15 typed tools
-- [x] **Module 08:** `ai_agent` app with LangGraph `StateGraph`, Groq `ChatGroq` (`openai/gpt-oss-20b`), official MCP Streamable HTTP client, deterministic approval gate, and `POST /api/agent/chat` + `POST /api/agent/approve`
-- [x] **Module 09:** Persistent multi-turn conversation memory (`AgentConversation.title`, `last_context` with grounded MCP IDs, history window capped at 10 turns) and conversation CRUD APIs (`GET /api/agent/conversations`, `GET/DELETE /api/agent/conversations/<conversation_id>`)
-- [x] **Module 10:** ChatGPT-style responsive Genie Chat Dashboard at `/chat/` with conversation sidebar, chat bubbles, approval UI, and live cart panel (green accent theme)
-- [ ] **Module 11+:** Pending approval
+## Key Features
+- **Authentication & Profiles (`accounts`):** Custom user model, session-based web UI, JWT REST APIs, diet (`veg`, `jain`, `eggetarian`, `nonveg`), canonical allergen normalization, city defaults, and the mandatory evaluation endpoint `POST /api/eval/token`.
+- **Catalogue & Search (`restaurants` + `commerce`):** Idempotent import of the supplied dataset (120 restaurants, 9 closed, 6 cities, 3,000 dishes), Haversine ETA estimation, cross-city browsing without mutating profile city, fail-closed allergen checks, and prompt-injection exclusion.
+- **Cart & Flexible Budget (`carts`):** Deterministic safety guardrails, single-restaurant enforcement, max item/cart unit limits, optimistic cart versioning, and optional order-specific budget (`PATCH /api/cart/budget`).
+- **Order Lifecycle (`orders`):** Single-use hashed confirmation tokens, two-stage high-value confirmation (`> ₹2,000`), immutable purchase snapshots, UUID or human-readable `order_reference` (`TG-XXXXXXXX`) lookup, status simulator (`simulate_orders`), and cancellation rules.
+- **Official MCP Server (`mcp_server`):** Built with `mcp==2.4.1` `MCPServer` over Streamable HTTP (`/mcp`, port `8001`) plus authenticated in-process mode (`MCP_TRANSPORT=inprocess`) for PythonAnywhere WSGI hosts. Exposes 15 typed tools (8 mandatory + 7 additional).
+- **LangGraph + Groq AI Agent (`ai_agent`):** Multi-turn persistent conversations (`AgentConversation`, `AgentMessage`, `PendingApproval`), strict food/diet/budget state tracking, natural-language cart commands (`"Add two Masala Dosa"`, `"Remove the last item"`, `"Show my remaining budget"`, `"Make my cart under ₹500"`), contextual references (`"add this"`, `"show another"`, `"anything"`), SSE chat streaming, and explicit approval gates.
+- **Live Order Tracking & Chat Dashboard:** Modern responsive Crimson Rose Light/Dark chat dashboard (`/chat/`), SSE progressive chat stream (`POST /api/agent/chat/stream`), live order tracking SSE endpoints (`GET /api/orders/stream`, `GET /api/orders/<order_id>/stream`), animated stepper, and ETA countdown.
+- **Security & SQLite Production Readiness:** WAL mode + 20s busy timeout, online SQLite `backup_sqlite` / `restore_sqlite` commands, secret-redacting log filter, rate limiting (`ScopedRateThrottle`), open-redirect protection, CSRF enforcement, and PythonAnywhere deployment template.
 
-## AI Agent (Module 08)
+## Technology Stack
+- **Backend:** Python 3.12+ (tested locally on Python 3.14.2), Django 6.1.4, Django REST Framework 3.18.3, SimpleJWT 5.5.1
+- **Database:** SQLite (`WAL`, `busy_timeout=20s`, `foreign_keys=ON`)
+- **AI & Tool Protocol:** LangGraph 1.3.6, `langchain-groq` 1.2.1 (`openai/gpt-oss-20b`), Official MCP SDK v2 (`mcp==2.4.1`), `httpx2`, `uvicorn`
+- **Frontend:** Django Templates, vanilla CSS & JavaScript (SSE `ReadableStream` + `EventSource`, responsive Light/Dark UI)
 
-- **Environment variables:**
-  - `GROQ_API_KEY=`
-  - `GROQ_MODEL=openai/gpt-oss-20b`
-  - `MCP_SERVER_URL=http://127.0.0.1:8001/mcp`
-- **Graph nodes:** `receive_message` → `understand_intent` → `decide_action` → (`call_mcp_tool` → `validate_tool_result` → `generate_response` | `check_pending_approval` | `handle_error`)
-- **Approval gate:** Read-only tools execute automatically. Mutating tools (`add_to_cart`, `update_cart_item`, `remove_from_cart`, `swap_cart_item`, `clear_cart`, `set_order_budget`, `confirm_high_value`, `place_order`, `cancel_order`) ALWAYS create a server-side `PendingApproval` and require explicit `POST /api/agent/approve`.
-- **API Endpoints:**
-  - `POST /api/agent/chat` — `{"conversation_id": "<optional-uuid>", "message": "..."}`
-  - `POST /api/agent/approve` — `{"approval_id": "<uuid>", "decision": "approve" | "reject"}`
-
-## Startup Commands (Windows PowerShell)
-
-```powershell
-# Terminal 1 — Django API & web server
-.\venv\Scripts\python.exe TwiggyGenie\manage.py runserver 8000
-
-# Terminal 2 — Official MCP server
-.\venv\Scripts\python.exe -m uvicorn mcp_server.asgi:app --app-dir TwiggyGenie --host 127.0.0.1 --port 8001
-
-# Terminal 3 — Order simulator (optional)
-.\venv\Scripts\python.exe TwiggyGenie\manage.py simulate_orders
+## Architecture Overview
+```text
+Browser UI (/chat/, /orders/, /cart/, /restaurants/)
+        │  (Session/CSRF or JWT Bearer)
+        ▼
+Django WSGI App (TwiggyGenie)
+  ├── REST APIs (/api/auth/*, /api/eval/token, /api/restaurants, /api/cart/*, /api/orders/*)
+  ├── SSE Streams (POST /api/agent/chat/stream, GET /api/orders/stream, GET /api/orders/<id>/stream)
+  └── LangGraph Agent (ai_agent) ── Groq (openai/gpt-oss-20b)
+          │  (MCP_TRANSPORT=http → :8001/mcp  OR  MCP_TRANSPORT=inprocess on WSGI)
+          ▼
+  Official MCP Server (mcp_server, JWT Bearer Auth, 15 tools)
+          │
+          ▼
+  Shared Services (commerce, carts, orders) ──► SQLite (db.sqlite3)
 ```
 
-## Automated Tests
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details.
 
+## Project Folder Structure
+```text
+TwiggyGenie/
+├── dataset/                    # Supplied canonical dataset (restaurants/dishes/intents)
+├── deploy/
+│   └── pythonanywhere_wsgi.py  # Ready-to-use PythonAnywhere WSGI config template
+├── docs/                       # Complete module, API, MCP, testing & deployment docs
+├── TwiggyGenie/                # Django project root (contains manage.py)
+│   ├── accounts/               # Custom User, UserProfile, auth UI, JWT APIs, /api/eval/token
+│   ├── ai_agent/               # LangGraph agent, Groq client, MCP client/transport, chat UI, SSE
+│   ├── carts/                  # Cart, CartItem, budget & safety guardrails
+│   ├── commerce/               # Shared catalogue, diet/allergen policy, ETA, safety utils
+│   ├── mcp_server/             # Official MCP SDK v2 server (Streamable HTTP + smoke test)
+│   ├── orders/                 # Orders, confirmations, simulator, live SSE, SQLite backup/restore
+│   ├── restaurants/            # Restaurant & Dish models, import_dataset, search/menu APIs
+│   ├── static/                 # CSS & JS (style.css, dashboard.css/js, order_tracking.js, app.js)
+│   ├── templates/              # Responsive Django templates
+│   └── TwiggyGenie/            # settings.py, urls.py, wsgi.py, asgi.py, db_sqlite.py, logging_utils.py
+├── .env.example                # Placeholder-only environment template
+├── .gitignore
+├── requirements.txt            # Cross-platform SQLite + Django + MCP + LangGraph pins
+└── README.md
+```
+
+## Quick Start
+1. **Install & configure:** See [docs/INSTALLATION.md](docs/INSTALLATION.md).
+2. **Environment variables:** Copy `.env.example` to `.env` and fill in `DJANGO_SECRET_KEY` and `GROQ_API_KEY`.
+3. **Database & dataset:**
+   ```powershell
+   .\venv\Scripts\python.exe TwiggyGenie\manage.py migrate
+   .\venv\Scripts\python.exe TwiggyGenie\manage.py import_dataset
+   ```
+4. **Run locally (3 terminals):** See [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md).
+   ```powershell
+   .\venv\Scripts\python.exe TwiggyGenie\manage.py runserver 127.0.0.1:8000
+   .\venv\Scripts\uvicorn.exe mcp_server.asgi:app --app-dir TwiggyGenie --host 127.0.0.1 --port 8001
+   .\venv\Scripts\python.exe TwiggyGenie\manage.py simulate_orders --interval 3
+   ```
+
+## Evaluation Endpoint
+`POST /api/eval/token` (no trailing slash) — creates a fresh isolated evaluation user and returns `{"token": "<access_jwt>"}`:
+```json
+{
+  "diet": "veg",
+  "allergens": [],
+  "city": "Bengaluru",
+  "budget": 500
+}
+```
+Full endpoints: [docs/API_REFERENCE.md](docs/API_REFERENCE.md) · MCP tools: [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md).
+
+## Testing
 ```powershell
+.\venv\Scripts\python.exe TwiggyGenie\manage.py check
 .\venv\Scripts\python.exe TwiggyGenie\manage.py test accounts restaurants carts orders mcp_server ai_agent
 ```
+Details: [docs/TESTING.md](docs/TESTING.md).
+
+## Screenshots
+- *Chat Dashboard (`/chat/`)* — placeholder: `docs/screenshots/chat-dashboard.png`
+- *Live Order Tracking (`/orders/<id>/`)* — placeholder: `docs/screenshots/order-tracking.png`
+- *Restaurant Catalogue (`/restaurants/`)* — placeholder: `docs/screenshots/restaurants.png`
+
+## Deployment & Limitations
+- Manual PythonAnywhere deployment guide: [docs/DEPLOYMENT_PYTHONANYWHERE.md](docs/DEPLOYMENT_PYTHONANYWHERE.md)
+- Known limitations: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)

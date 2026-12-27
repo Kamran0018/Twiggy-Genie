@@ -14,6 +14,8 @@
 
     let currentConversationId = null;
     let lastFailedMessage = null;
+    let isSending = false;
+    let isApproving = false;
 
     const convListEl = document.getElementById('conversation-list');
     const convCountEl = document.getElementById('conv-count');
@@ -128,6 +130,18 @@
 
         const pills = document.createElement('div');
         pills.className = 'card-pills';
+        if (d.cuisine) {
+            const p = document.createElement('span');
+            p.className = 'info-pill';
+            p.textContent = sanitizeText(d.cuisine);
+            pills.appendChild(p);
+        }
+        if (d.jain_friendly) {
+            const p = document.createElement('span');
+            p.className = 'info-pill pill-jain';
+            p.textContent = 'Jain';
+            pills.appendChild(p);
+        }
         if (d.rating) {
             const p = document.createElement('span');
             p.className = 'info-pill';
@@ -141,6 +155,19 @@
             pills.appendChild(p);
         }
         if (pills.childNodes.length) card.appendChild(pills);
+
+        if (Array.isArray(d.allergens) && d.allergens.length) {
+            const al = document.createElement('div');
+            al.className = 'meta allergen-note';
+            al.textContent = `Contains: ${d.allergens.map((a) => sanitizeText(a)).join(', ')}`;
+            card.appendChild(al);
+        }
+        if (d.reason) {
+            const rs = document.createElement('div');
+            rs.className = 'meta reason-note';
+            rs.textContent = sanitizeText(d.reason);
+            card.appendChild(rs);
+        }
 
         if (d.id) {
             const btn = document.createElement('button');
@@ -336,6 +363,9 @@
     }
 
     async function handleApproval(approvalId, decision) {
+        if (isApproving) return;
+        isApproving = true;
+        approvalBox.querySelectorAll('button').forEach((b) => { b.disabled = true; });
         clearError();
         try {
             const res = await fetch('/api/agent/approve', {
@@ -357,6 +387,9 @@
             loadCart();
         } catch {
             showError('Network error while submitting approval.');
+        } finally {
+            isApproving = false;
+            approvalBox.querySelectorAll('button').forEach((b) => { b.disabled = false; });
         }
     }
 
@@ -490,7 +523,8 @@
 
     async function sendMessage(text) {
         const msg = sanitizeText(text).trim();
-        if (!msg) return;
+        if (!msg || isSending) return;
+        isSending = true;
         clearError();
         lastFailedMessage = null;
         appendMessage('user', msg);
@@ -621,6 +655,7 @@
                 }
             }
         } finally {
+            isSending = false;
             sendBtn.disabled = false;
             inputEl.focus();
         }

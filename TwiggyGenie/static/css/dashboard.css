@@ -743,6 +743,34 @@ body.dark .chat-dish-price {
     border-radius: 6px;
 }
 
+.pill-jain {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+}
+
+body.dark .pill-jain {
+    color: #34d399;
+}
+
+.allergen-note {
+    font-size: 0.72rem;
+    color: #b45309;
+}
+
+body.dark .allergen-note {
+    color: #fbbf24;
+}
+
+.reason-note {
+    font-size: 0.73rem;
+    font-style: italic;
+    color: var(--brand-dark);
+}
+
+body.dark .reason-note {
+    color: #fda4af;
+}
+
 .card-btn {
     margin-top: auto;
     width: 100%;

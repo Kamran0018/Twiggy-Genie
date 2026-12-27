@@ -20,9 +20,15 @@ env/
 
 # Django
 *.log
+logs/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+db.sqlite3-wal
+db.sqlite3-shm
+backups/
+*.sha256
+*.bak
 staticfiles/
 media/
 

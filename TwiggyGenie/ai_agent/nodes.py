@@ -291,6 +291,58 @@ def _extract_budget_from_message(message: str, *, allow_standalone: bool = False
         return None
 
 
+_WORD_QTY = {
+    'one': 1, 'ek': 1, 'a': 1, 'an': 1,
+    'two': 2, 'do': 2, 'couple': 2,
+    'three': 3, 'teen': 3,
+    'four': 4, 'char': 4,
+    'five': 5, 'paanch': 5,
+}
+_REMOVE_LAST_RE = re.compile(r'\b(remove|delete)\s+(?:the\s+)?last\s+(?:item|dish)\b', re.IGNORECASE)
+_REMAINING_BUDGET_RE = re.compile(
+    r'\b(remaining\s+budget|budget\s+(?:left|remaining|kitna\s+bacha)|how\s+much\s+budget\s+is\s+left|my\s+budget)\b',
+    re.IGNORECASE,
+)
+_CAP_CART_RE = re.compile(
+    r'\b(?:make|keep|bring)\s+(?:my\s+)?cart\s+(?:under|below|within)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)',
+    re.IGNORECASE,
+)
+_SHOW_ANOTHER_RE = re.compile(
+    r'^(?:show\s+another|another\s+one|next\s+(?:one|option)|something\s+else|show\s+more|aur\s+dikhao|dusra\s+dikhao)[.!?\s]*$',
+    re.IGNORECASE,
+)
+_THIS_ONE_RE = re.compile(
+    r'\b(?:add\s+this(?:\s+one)?|add\s+that(?:\s+one)?|this\s+one|that\s+one|ye\s+(?:wala|add\s+kar\s*do)|woh\s+wala)\b',
+    re.IGNORECASE,
+)
+
+
+def _extract_quantity(message: str) -> int:
+    text = (message or '').strip().lower()
+    m_num = re.search(r'\b(\d{1,2})\s+(?:x\s*)?[a-z]', text)
+    if m_num:
+        qty = int(m_num.group(1))
+        if 1 <= qty <= 50:
+            return qty
+    m_word = re.search(r'\b(?:add|order|want|get)\s+(one|two|three|four|five|ek|do|teen|char|paanch)\b', text)
+    if m_word:
+        return _WORD_QTY[m_word.group(1)]
+    return 1
+
+
+def _dish_reason(d: dict[str, Any], budget: Decimal | None) -> str:
+    tags: list[str] = []
+    if d.get('rating') and float(d['rating']) >= 4.5:
+        tags.append(f'Top rated ({float(d["rating"]):.1f}★)')
+    if d.get('eta_minutes') is not None and int(d['eta_minutes']) <= 25:
+        tags.append(f'Fast (~{d["eta_minutes"]} min)')
+    if d.get('jain_friendly'):
+        tags.append('Jain-friendly')
+    if budget is not None:
+        tags.append(f'Fits {_fmt_inr(budget)}')
+    return ' · '.join(tags[:2]) if tags else 'Matches your preferences'
+
+
 def _fmt_inr(value: Decimal | float | int) -> str:
     dec = Decimal(str(value))
     return f'₹{int(dec)}' if dec == int(dec) else f'₹{dec:.2f}'
@@ -394,11 +446,12 @@ def _build_dish_recommendations(
 
     def _add_single(d: dict[str, Any]) -> None:
         idx = len(lines) + 1
+        reason = _dish_reason(d, budget)
         rating_part = f' | ★{d["rating"]:.1f}' if d.get('rating') else ''
         eta_part = f' | ~{d["eta_minutes"]} min' if d.get('eta_minutes') is not None else ''
         lines.append(
             f'{idx}. {d["dish_name"]} ({d["restaurant_name"]}) — '
-            f'{_fmt_inr(d["price"])} | Total: {_fmt_inr(d["price"])}{rating_part}{eta_part}'
+            f'{_fmt_inr(d["price"])} | Total: {_fmt_inr(d["price"])}{rating_part}{eta_part} [{reason}]'
         )
         rec_items.append({
             'index': idx,
@@ -407,9 +460,11 @@ def _build_dish_recommendations(
             'dish_name': d['dish_name'],
             'restaurant_id': d['restaurant_id'],
             'restaurant_name': d['restaurant_name'],
+            'cuisine': d.get('cuisine', ''),
             'veg_type': d['veg_type'],
             'jain_friendly': d['jain_friendly'],
             'allergens': d['allergens'],
+            'reason': reason,
             'price': float(d['price']),
             'rating': d['rating'],
             'eta_minutes': d['eta_minutes'],
@@ -418,7 +473,11 @@ def _build_dish_recommendations(
                 'dish_name': d['dish_name'],
                 'restaurant_id': d['restaurant_id'],
                 'restaurant_name': d['restaurant_name'],
+                'cuisine': d.get('cuisine', ''),
                 'veg_type': d['veg_type'],
+                'jain_friendly': d['jain_friendly'],
+                'allergens': d['allergens'],
+                'reason': reason,
                 'price': float(d['price']),
                 'rating': d['rating'],
                 'eta_minutes': d['eta_minutes'],
@@ -530,8 +589,12 @@ def _recommendation_cards(rec_items: list[dict[str, Any]]) -> dict[str, Any] | N
                 'name': it.get('dish_name') or '',
                 'restaurant_id': it.get('restaurant_id') or '',
                 'restaurant_name': it.get('restaurant_name') or '',
+                'cuisine': it.get('cuisine') or rec.get('cuisine') or '',
                 'price': it.get('price'),
                 'veg_type': it.get('veg_type') or '',
+                'jain_friendly': bool(it.get('jain_friendly', rec.get('jain_friendly', False))),
+                'allergens': list(it.get('allergens', rec.get('allergens', [])) or []),
+                'reason': it.get('reason') or rec.get('reason') or '',
                 'rating': it.get('rating'),
                 'eta_minutes': it.get('eta_minutes'),
             })
@@ -635,14 +698,32 @@ def _resolve_selection_from_context(message: str, last_context: dict[str, Any]) 
                     for it in r.get('items') or []:
                         _add_item(it)
 
+    # Resolve "that one" / "add this" / "this one" against pending_dish or recommendation #1
+    if _THIS_ONE_RE.search(msg_low):
+        qty = _extract_quantity(msg_low)
+        pending_d = last_context.get('pending_dish')
+        if pending_d and pending_d.get('dish_id'):
+            it = dict(pending_d)
+            it['quantity'] = qty
+            _add_item(it)
+            return selected
+        if recs and recs[0].get('items'):
+            it = dict(recs[0]['items'][0])
+            it['quantity'] = qty
+            _add_item(it)
+            return selected
+
     # Match dish names when ordering/adding OR when the user types an exact dish name alone (e.g. "dabeli")
     has_add_verb = bool(re.search(r'\b(add|kar\s*do|le\s*lo|chahiye|order)\b', msg_low))
     if has_add_verb or (msg_low and len(msg_low.split()) <= 4):
+        explicit_qty = _extract_quantity(msg_low) if has_add_verb else 1
         for r in recs:
             for it in r.get('items') or []:
                 d_name = (it.get('dish_name') or '').lower()
                 if d_name and (d_name in msg_low if has_add_verb else msg_low in d_name):
-                    _add_item(it)
+                    it_copy = dict(it)
+                    it_copy['quantity'] = explicit_qty
+                    _add_item(it_copy)
         for d in last_dishes:
             d_name = (d.get('name') or '').lower()
             if d_name and d.get('id') and (d_name in msg_low if has_add_verb else msg_low in d_name):
@@ -652,7 +733,7 @@ def _resolve_selection_from_context(message: str, last_context: dict[str, Any]) 
                     'restaurant_id': d.get('restaurant_id') or last_context.get('last_restaurant_id'),
                     'restaurant_name': d.get('restaurant_name') or '',
                     'price': d.get('price'),
-                    'quantity': 1,
+                    'quantity': explicit_qty,
                 })
 
     return selected
@@ -721,6 +802,35 @@ def make_nodes(tool_caller, intent_planner):
         msg_text = state['message']
         last_context = state.get('last_context') or {}
         profile_prefs = state.get('profile_preferences') or {}
+
+        # Module 14 intelligent cart/reference fast-paths (strictly read-only MCP view_cart first; never mutates silently!)
+        if _REMAINING_BUDGET_RE.search(msg_text):
+            return {
+                'current_intent': 'budget_status',
+                'planned_action': {'intent': 'budget_status', 'tool_name': 'view_cart', 'arguments': {}},
+            }
+        if _REMOVE_LAST_RE.search(msg_text):
+            return {
+                'current_intent': 'remove_last_item',
+                'planned_action': {'intent': 'remove_last_item', 'tool_name': 'view_cart', 'arguments': {}},
+            }
+        m_cap = _CAP_CART_RE.search(msg_text)
+        if m_cap:
+            target_cap = float(Decimal(m_cap.group(1)))
+            return {
+                'current_intent': 'cap_cart_budget',
+                'planned_action': {
+                    'intent': 'cap_cart_budget',
+                    'tool_name': 'view_cart',
+                    'arguments': {},
+                    'target_budget': target_cap,
+                },
+            }
+        if _SHOW_ANOTHER_RE.match(msg_text):
+            return {
+                'current_intent': 'show_another',
+                'planned_action': {'intent': 'show_another', 'tool_name': None, 'arguments': {}},
+            }
 
         # Fast-path 0: user answers a pending diet question (e.g. "veg" / "non-veg")
         # Resolve diet while keeping requested_food, requested_cuisine, active_budget, and city!
@@ -958,6 +1068,20 @@ def make_nodes(tool_caller, intent_planner):
                     ),
                 }
 
+        # Fast-path 2.5: grounded context references ("add this", "that one", "Add two Masala Dosa", "1, 2")
+        # Resolves deterministically against previous MCP results without invoking the LLM.
+        if (
+            not _SPECIAL_RECOMMEND_PATTERN.search(msg_text)
+            and not _is_add_any_food_request(msg_text)
+            and _extract_budget_from_message(msg_text) is None
+            and (last_context.get('recommendations') or last_context.get('last_dishes') or last_context.get('pending_dish'))
+            and _resolve_selection_from_context(msg_text, last_context)
+        ):
+            return {
+                'current_intent': 'select_from_context',
+                'planned_action': {'intent': 'select_from_context', 'tool_name': None, 'arguments': {}},
+            }
+
         # Fast-path 3: personalized special recommendation ("Order something special for me")
         # Always ask "What budget do you have in mind?" when no explicit budget is in this message.
         if _SPECIAL_RECOMMEND_PATTERN.search(msg_text):
@@ -1164,6 +1288,58 @@ def make_nodes(tool_caller, intent_planner):
         last_context = dict(state.get('last_context') or {})
         msg_text = state.get('message', '')
         planned = state.get('planned_action') or {}
+
+        # Module 14: "show another" cycles through real grounded recommendations without re-searching
+        if planned.get('intent') == 'show_another':
+            candidates = list(last_context.get('recommendations') or [])
+            if not candidates and last_context.get('last_dishes'):
+                candidates = [
+                    {
+                        'dish_id': d['id'], 'dish_name': d.get('name', 'Dish'),
+                        'restaurant_id': d.get('restaurant_id', ''), 'restaurant_name': d.get('restaurant_name', ''),
+                        'veg_type': d.get('veg_type', ''), 'price': d.get('price'),
+                        'rating': d.get('rating'), 'eta_minutes': d.get('eta_minutes'),
+                        'items': [{
+                            'dish_id': d['id'], 'dish_name': d.get('name', 'Dish'),
+                            'restaurant_id': d.get('restaurant_id', ''), 'restaurant_name': d.get('restaurant_name', ''),
+                            'veg_type': d.get('veg_type', ''), 'price': d.get('price'),
+                            'rating': d.get('rating'), 'eta_minutes': d.get('eta_minutes'), 'quantity': 1,
+                        }],
+                    }
+                    for d in last_context['last_dishes'] if d.get('id')
+                ]
+            if len(candidates) <= 1:
+                return {
+                    'status': 'completed',
+                    'cards': None,
+                    'response': 'There are no other matching options from the previous search. Try a different dish, cuisine, or budget.',
+                }
+            next_idx = (int(last_context.get('shown_rec_index') or 0) + 1) % len(candidates)
+            pick_rec = candidates[next_idx]
+            it = (pick_rec.get('items') or [pick_rec])[0]
+            price_text = _fmt_inr(it['price']) if it.get('price') is not None else ''
+            summary = (
+                f'Another option: {it["dish_name"]} from {it.get("restaurant_name", "the restaurant")}'
+                f'{f" for {price_text}" if price_text else ""}. Would you like me to add it to your cart?'
+            )
+            updated_ctx = dict(last_context)
+            updated_ctx['shown_rec_index'] = next_idx
+            updated_ctx['pending_dish'] = it
+            updated_ctx['pending_question'] = 'confirm_add_dish'
+            updated_ctx['expected_answer'] = 'yes_no'
+            return {
+                'status': 'awaiting_approval',
+                'pending_dish': it,
+                'last_context': updated_ctx,
+                'cards': _recommendation_cards([pick_rec]),
+                'pending_approval': {
+                    'tool_name': 'add_to_cart',
+                    'arguments': {'dish_id': it['dish_id'], 'quantity': 1},
+                    'summary': summary,
+                },
+                'planned_action': {'tool_name': 'add_to_cart', 'arguments': {'dish_id': it['dish_id'], 'quantity': 1}},
+                'response': summary,
+            }
 
         # Scenario 4: "Anything" -> pick best existing dish within active_budget WITHOUT re-searching!
         if planned.get('intent') == 'pick_from_context' or (
@@ -1916,6 +2092,64 @@ def make_nodes(tool_caller, intent_planner):
             }
         if tool_name == 'view_cart':
             items = data.get('items') or []
+            p_intent = (planned.get('intent') or '').lower()
+            if p_intent == 'budget_status':
+                prof_b = _fmt_inr(data.get('profile_budget', 0))
+                ord_b = _fmt_inr(data['order_budget']) if data.get('order_budget') is not None else 'Default'
+                eff_b = _fmt_inr(data.get('effective_budget', 0))
+                rem_b = _fmt_inr(data.get('budget_remaining', 0))
+                tot_b = _fmt_inr(data.get('total', 0))
+                return {
+                    'status': 'completed',
+                    'response': (
+                        f'Budget status: Effective budget {eff_b} (Profile: {prof_b}, Order: {ord_b}). '
+                        f'Cart total: {tot_b}. Remaining budget: {rem_b}.'
+                    ),
+                }
+            if p_intent == 'remove_last_item':
+                if not items:
+                    return {'status': 'completed', 'response': 'Your cart is already empty.'}
+                last_it = items[-1]
+                summary = f'Confirm removing {sanitize_text(last_it.get("name", "item"))} (x{last_it.get("quantity", 1)}) from your cart?'
+                return {
+                    'status': 'awaiting_approval',
+                    'pending_approval': {
+                        'tool_name': 'remove_from_cart',
+                        'arguments': {'dish_id': last_it['dish_id']},
+                        'summary': summary,
+                    },
+                    'response': summary,
+                }
+            if p_intent == 'cap_cart_budget':
+                target = Decimal(str(planned.get('target_budget') or 0))
+                cur_total = Decimal(str(data.get('total', 0)))
+                if cur_total <= target:
+                    summary = (
+                        f'Your cart total ({_fmt_inr(cur_total)}) is already under {_fmt_inr(target)}. '
+                        f'Confirm setting your order budget to {_fmt_inr(target)}?'
+                    )
+                    return {
+                        'status': 'awaiting_approval',
+                        'pending_approval': {
+                            'tool_name': 'set_order_budget',
+                            'arguments': {'order_budget': float(target)},
+                            'summary': summary,
+                        },
+                        'response': summary,
+                    }
+                diff = cur_total - target
+                item_names = ', '.join(
+                    f'{sanitize_text(i.get("name", "item"))} ({_fmt_inr(i.get("line_total", 0))})'
+                    for i in items
+                )
+                return {
+                    'status': 'clarification_needed',
+                    'response': (
+                        f'Your cart total is {_fmt_inr(cur_total)}, which is {_fmt_inr(diff)} over {_fmt_inr(target)}. '
+                        f'I will not remove items automatically. Current items: {item_names}. '
+                        'Which item would you like to remove, or should we keep the current budget?'
+                    ),
+                }
             if not items:
                 return {'status': 'completed', 'response': 'Your cart is currently empty.'}
             summary_items = ', '.join(f'{sanitize_text(i.get("name", "Dish"))} x{i.get("quantity", 1)}' for i in items[:5])
