@@ -1,4 +1,4 @@
-**Repository :** https://github.com/Kamran0018/Twiggy-Genie
+**Live Link : https://twiggygenie.pythonanywhere.com/
 
 # Twiggy Genie: Safe AI Food Ordering Assistant
 
